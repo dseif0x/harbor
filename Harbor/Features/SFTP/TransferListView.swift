@@ -14,8 +14,10 @@ struct TransferListView: View {
             }
             ForEach(session.transfers) { transfer in
                 TransferRow(transfer: transfer)
+                    .harborRow()
             }
         }
+        .harborList()
         .navigationTitle("Transfers")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -35,17 +37,20 @@ struct TransferRow: View {
     private let timer = Timer.publish(every: 0.5, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Image(systemName: transfer.direction == .download ? "arrow.down.circle.fill" : "arrow.up.circle.fill")
-                    .foregroundStyle(transfer.direction == .download ? .blue : .green)
-                Text(transfer.name).lineLimit(1).fontWeight(.medium)
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 10) {
+                Image(systemName: transfer.direction == .download ? "arrow.down" : "arrow.up")
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(tint)
+                    .frame(width: 24, height: 24)
+                    .background(tint.opacity(0.15), in: Circle())
+                Text(transfer.name).lineLimit(1).truncationMode(.middle).fontWeight(.medium)
                 Spacer()
                 stateBadge
             }
 
             ProgressView(value: transfer.fraction)
-                .tint(transfer.direction == .download ? .blue : .green)
+                .tint(tint)
 
             HStack {
                 Text("\(Format.bytes(transfer.transferred)) / \(Format.bytes(transfer.total))")
@@ -57,11 +62,15 @@ struct TransferRow: View {
                     }
                 }
             }
-            .font(.caption2).foregroundStyle(.secondary)
+            .font(.caption2).monospacedDigit().foregroundStyle(Theme.textSecondary)
         }
-        .padding(.vertical, 4)
+        .padding(.vertical, 5)
         .onReceive(timer) { tick = $0 }
         .id(tick.timeIntervalSince1970.rounded()) // nudge view while running
+    }
+
+    private var tint: Color {
+        transfer.direction == .download ? HostColor.blue.color : Theme.success
     }
 
     @ViewBuilder private var stateBadge: some View {
@@ -69,11 +78,11 @@ struct TransferRow: View {
         case .running:
             Text("\(Int(transfer.fraction * 100))%").font(.caption).monospacedDigit().foregroundStyle(.secondary)
         case .done:
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.success)
         case .cancelled:
-            Image(systemName: "xmark.circle.fill").foregroundStyle(.orange)
+            Image(systemName: "xmark.circle.fill").foregroundStyle(Theme.warning)
         case .failed(let msg):
-            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.red)
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(Theme.danger)
                 .help(msg)
         }
     }

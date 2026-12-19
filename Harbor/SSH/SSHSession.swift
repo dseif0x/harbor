@@ -65,6 +65,9 @@ final class SSHSession: Identifiable, Hashable {
         }
     }
 
+    /// The window title set by the remote shell (OSC 0/2), e.g. `user@host: ~`.
+    var terminalTitle: String?
+
     /// Terminal bytes received from the server; the terminal view consumes this.
     var onShellData: ((Data) -> Void)?
 

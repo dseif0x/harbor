@@ -11,6 +11,9 @@ struct TerminalTab: View {
     @State private var showSnippets = false
     @State private var showLog = false
     @AppStorage("terminalFontSize") private var fontSize: Double = 13
+    @AppStorage(TerminalTheme.storageKey) private var themeID = TerminalTheme.harbor.id
+
+    private var theme: TerminalTheme { .named(themeID) }
 
     private var active: SSHSession? {
         guard let a = sessions.active, sessions.sessions.contains(where: { $0.id == a.id }) else {
@@ -22,28 +25,30 @@ struct TerminalTab: View {
     var body: some View {
         NavigationStack {
             ZStack {
+                // Behind an open terminal the whole screen takes the terminal
+                // theme's background, so the bars blend into it.
+                (sessions.sessions.isEmpty ? Theme.bg : theme.backgroundColor).ignoresSafeArea()
+
                 if sessions.sessions.isEmpty {
                     EmptyState(icon: "terminal", title: "No open sessions",
-                               message: "Connect to a host to open a terminal. Your open sessions appear as tabs up top.")
-                    VStack { Spacer()
-                        PrimaryButton(title: "Open a host", systemImage: "bolt.horizontal") { showPicker = true }
-                            .frame(maxWidth: 260).padding(.bottom, 40)
-                    }
+                               message: "Connect to a host to open a terminal. Open sessions appear as tabs along the top.",
+                               actionTitle: "Open a host", actionIcon: "bolt.horizontal.fill") { showPicker = true }
                 } else {
                     ForEach(sessions.sessions) { s in
-                        SessionPane(session: s, active: s.id == active?.id, fontSize: CGFloat(fontSize))
+                        SessionPane(session: s, active: s.id == active?.id, fontSize: CGFloat(fontSize), theme: theme)
                             .opacity(s.id == active?.id ? 1 : 0)
                             .allowsHitTesting(s.id == active?.id)
                     }
                 }
             }
-            .harborBackground()
+            .animation(.easeInOut(duration: 0.16), value: active?.id)
             .safeAreaInset(edge: .top, spacing: 0) {
                 // Only show the switcher when there's more than one session, so a
                 // single session doesn't stack two bars.
                 if sessions.sessions.count > 1 { sessionBar }
             }
             .navigationTitle(active?.host.displayName ?? "Terminal")
+            .navigationSubtitle(subtitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
             .sheet(isPresented: $showPicker) {
@@ -61,29 +66,36 @@ struct TerminalTab: View {
         }
     }
 
+    /// The remote shell's window title (e.g. `user@host: ~/src`), when it sets
+    /// one that adds something beyond the host name.
+    private var subtitle: String {
+        guard let active, let title = active.terminalTitle, title != active.host.displayName else { return "" }
+        return title
+    }
+
     // MARK: Session chip bar
 
     private var sessionBar: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            GlassEffectContainer(spacing: 8) {
-                HStack(spacing: 8) {
-                    ForEach(sessions.sessions) { s in
-                        sessionChip(s)
-                    }
-                    Button { showPicker = true } label: {
-                        Image(systemName: "plus")
-                            .font(.system(size: 15, weight: .semibold))
-                            .frame(width: 38, height: 38)
-                            .harborGlass(RoundedRectangle(cornerRadius: 12, style: .continuous), interactive: true)
-                    }
-                    .buttonStyle(.plain)
+            HStack(spacing: 8) {
+                ForEach(sessions.sessions) { s in
+                    sessionChip(s)
                 }
+                Button { showPicker = true } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(Theme.textSecondary)
+                        .frame(width: 34, height: 34)
+                        .background(Theme.surfaceRaised.opacity(0.7), in: Circle())
+                        .overlay(Circle().strokeBorder(Theme.hairline, lineWidth: 1))
+                }
+                .buttonStyle(PressScaleStyle(scale: 0.92))
+                .accessibilityLabel("New session")
             }
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .padding(.vertical, 8)
         }
-        .background(.bar)
-        .overlay(alignment: .bottom) { Divider() }
+        .overlay(alignment: .bottom) { Rectangle().fill(Theme.hairline).frame(height: 1) }
     }
 
     /// Disambiguates duplicate sessions to the same host (e.g. "brute 2").
@@ -97,34 +109,50 @@ struct TerminalTab: View {
 
     private func sessionChip(_ s: SSHSession) -> some View {
         let isActive = s.id == active?.id
+        let tint = s.host.color.color
         return HStack(spacing: 8) {
-            Circle().fill(s.status.tint).frame(width: 7, height: 7)
-            Text(chipLabel(s)).font(.subheadline.weight(.medium)).lineLimit(1)
-            Button { sessions.close(s) } label: {
-                Image(systemName: "xmark").font(.system(size: 10, weight: .bold))
+            StatusDot(status: s.status, size: 7)
+            Text(chipLabel(s))
+                .font(.subheadline.weight(isActive ? .semibold : .regular))
+                .foregroundStyle(isActive ? Color.primary : Theme.textSecondary)
+                .lineLimit(1)
+            Button { withAnimation(.snappy) { sessions.close(s) } } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(Theme.textTertiary)
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
             }
-            .buttonStyle(.plain).foregroundStyle(.secondary)
+            .buttonStyle(.plain)
+            .accessibilityLabel("Close \(chipLabel(s))")
         }
-        .padding(.leading, 12).padding(.trailing, 10).padding(.vertical, 9)
-        .harborGlass(RoundedRectangle(cornerRadius: 12, style: .continuous),
-                     tint: isActive ? s.host.color.color : nil, interactive: true)
-        .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(isActive ? s.host.color.color.opacity(0.6) : .clear, lineWidth: 1.5)
-        )
-        .contentShape(Rectangle())
+        .padding(.leading, 12).padding(.trailing, 5)
+        .frame(height: 34)
+        .background(isActive ? AnyShapeStyle(tint.opacity(0.16)) : AnyShapeStyle(Theme.surfaceRaised.opacity(0.7)), in: Capsule())
+        .overlay(Capsule().strokeBorder(isActive ? tint.opacity(0.5) : Theme.hairline, lineWidth: 1))
+        .contentShape(Capsule())
         .onTapGesture { sessions.active = s }
+        .accessibilityAddTraits(isActive ? .isSelected : [])
     }
 
     @ToolbarContentBuilder private var toolbarContent: some ToolbarContent {
         if let active {
             ToolbarItem(placement: .topBarLeading) {
                 Button { showLog = true } label: { StatusPill(status: active.status) }
+                    .tint(.primary)
             }
-            ToolbarItemGroup(placement: .topBarTrailing) {
+            ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Button { fontSize = min(22, fontSize + 1) } label: { Label("Larger text", systemImage: "textformat.size.larger") }
-                    Button { fontSize = max(9, fontSize - 1) } label: { Label("Smaller text", systemImage: "textformat.size.smaller") }
+                    ControlGroup {
+                        Button { fontSize = max(9, fontSize - 1) } label: { Label("Smaller", systemImage: "textformat.size.smaller") }
+                            .disabled(fontSize <= 9)
+                        Button { fontSize = min(22, fontSize + 1) } label: { Label("Larger", systemImage: "textformat.size.larger") }
+                            .disabled(fontSize >= 22)
+                    }
+                    Picker(selection: $themeID) {
+                        ForEach(TerminalTheme.all) { Text($0.name).tag($0.id) }
+                    } label: { Label("Theme", systemImage: "paintpalette") }
+                    .pickerStyle(.menu)
                     Divider()
                     Button { showPicker = true } label: { Label("New session", systemImage: "plus") }
                     Button { sessions.open(active.host) } label: { Label("Duplicate session", systemImage: "plus.square.on.square") }
@@ -134,7 +162,7 @@ struct TerminalTab: View {
                     Button { showLog = true } label: { Label("Connection log", systemImage: "doc.text.magnifyingglass") }
                     Divider()
                     Button(role: .destructive) { sessions.close(active) } label: { Label("Disconnect", systemImage: "xmark.circle") }
-                } label: { Image(systemName: "ellipsis.circle") }
+                } label: { Image(systemName: "ellipsis") }
             }
         }
     }
@@ -151,14 +179,19 @@ struct HostPickerView: View {
             List(store.hosts) { host in
                 Button { onPick(host) } label: {
                     HStack(spacing: 12) {
-                        HostAvatar(host: host, size: 36)
+                        HostAvatar(host: host, size: 38)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(host.displayName).fontWeight(.medium).foregroundStyle(.primary)
-                            Text(host.subtitle).font(.caption).foregroundStyle(.secondary)
+                            Text(host.address).font(Theme.mono(.caption)).foregroundStyle(Theme.textSecondary)
                         }
+                        Spacer()
+                        Image(systemName: "bolt.horizontal.fill").font(.caption).foregroundStyle(Theme.textTertiary)
                     }
+                    .contentShape(Rectangle())
                 }
+                .harborRow()
             }
+            .harborList()
             .overlay { if store.hosts.isEmpty {
                 EmptyState(icon: "server.rack", title: "No hosts", message: "Add a host in the Hosts tab first.")
             } }

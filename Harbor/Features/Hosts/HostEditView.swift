@@ -11,6 +11,7 @@ struct HostEditView: View {
     var body: some View {
         NavigationStack {
             Form {
+              Group {
                 Section("Connection") {
                     TextField("Label (optional)", text: $host.label)
                     TextField("Hostname or IP", text: $host.hostname)
@@ -67,7 +68,10 @@ struct HostEditView: View {
                 Section("Notes") {
                     TextField("Notes", text: $host.notes, axis: .vertical).lineLimit(2...5)
                 }
+              }
+              .harborRow()
             }
+            .harborList()
             .navigationTitle(host.label.isEmpty ? "New Host" : host.label)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -83,17 +87,28 @@ struct HostEditView: View {
     }
 
     private var colorPicker: some View {
-        HStack {
-            Text("Color")
-            Spacer()
+        HStack(spacing: 0) {
             ForEach(HostColor.allCases) { c in
+                let selected = host.color == c
                 Circle()
                     .fill(c.color)
                     .frame(width: 24, height: 24)
-                    .overlay(Circle().strokeBorder(.white, lineWidth: host.color == c ? 2 : 0))
-                    .onTapGesture { host.color = c }
+                    .overlay(
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 11, weight: .bold))
+                            .foregroundStyle(.black.opacity(0.7))
+                            .opacity(selected ? 1 : 0)
+                    )
+                    .padding(4)
+                    .overlay(Circle().strokeBorder(c.color.opacity(selected ? 0.9 : 0), lineWidth: 2))
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .onTapGesture { withAnimation(.snappy(duration: 0.2)) { host.color = c } }
+                    .accessibilityLabel(c.rawValue.capitalized)
+                    .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             }
         }
+        .padding(.vertical, 2)
     }
 
     private func save() {

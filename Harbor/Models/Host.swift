@@ -54,6 +54,11 @@ struct Host: Identifiable, Codable, Hashable {
         return s
     }
 
+    /// The full `user@host[:port]` address, shown under the display name.
+    var address: String {
+        username.isEmpty ? subtitle : "\(username)@\(subtitle)"
+    }
+
     var isValid: Bool {
         !hostname.trimmingCharacters(in: .whitespaces).isEmpty
             && !username.trimmingCharacters(in: .whitespaces).isEmpty

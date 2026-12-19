@@ -8,13 +8,15 @@ struct HostsListView: View {
     @State private var search = ""
     @State private var editing: Host?
     @State private var showingNew = false
+    @State private var deleting: Host?
 
     var body: some View {
         NavigationStack {
             Group {
                 if store.hosts.isEmpty {
                     EmptyState(icon: "server.rack", title: "No hosts yet",
-                               message: "Add your first server to connect over SSH and browse files over SFTP.")
+                               message: "Add your first server to connect over SSH and browse files over SFTP.",
+                               actionTitle: "Add host", actionIcon: "plus") { showingNew = true }
                 } else {
                     content
                 }
@@ -30,6 +32,15 @@ struct HostsListView: View {
             }
             .sheet(isPresented: $showingNew) { HostEditView(host: Host()) { store.upsert($0) } }
             .sheet(item: $editing) { host in HostEditView(host: host) { store.upsert($0) } }
+            .confirmationDialog(
+                "Delete \(deleting?.displayName ?? "host")?",
+                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                titleVisibility: .visible, presenting: deleting
+            ) { host in
+                Button("Delete host", role: .destructive) { withAnimation(.snappy) { store.delete(host) } }
+            } message: { _ in
+                Text("Its saved password is removed from the Keychain too.")
+            }
         }
     }
 
@@ -50,7 +61,7 @@ struct HostsListView: View {
 
     private var content: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: 20) {
+            LazyVStack(alignment: .leading, spacing: 26) {
                 if !store.recentHosts.isEmpty && search.isEmpty {
                     section("Recent") {
                         ForEach(store.recentHosts.prefix(3)) { card($0) }
@@ -60,64 +71,82 @@ struct HostsListView: View {
                     section(group) { ForEach(hosts) { card($0) } }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
+        }
+        .overlay {
+            if filtered.isEmpty { ContentUnavailableView.search(text: search) }
         }
     }
 
     @ViewBuilder private func section<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title.uppercased())
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.secondary)
-                .padding(.leading, 4)
+                .sectionTitle()
+                .padding(.leading, 6)
             content()
         }
     }
 
-    private func isConnected(_ host: Host) -> Bool {
-        sessions.sessions.contains { $0.host.id == host.id && $0.status.isActive }
+    private func connect(_ host: Host) {
+        sessions.open(host)
+        nav.tab = .terminal
     }
 
     private func card(_ host: Host) -> some View {
-        Button {
-            sessions.open(host)
-            nav.tab = .terminal
-        } label: {
+        let live = sessions.sessionCount(for: host)
+        return Button { connect(host) } label: {
             HStack(spacing: 14) {
-                HostAvatar(host: host, size: 50)
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(host.displayName).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                        if isConnected(host) {
-                            Circle().fill(.green).frame(width: 7, height: 7)
+                HostAvatar(host: host, size: 46)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(host.displayName)
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .lineLimit(1)
+                    Text(host.address)
+                        .font(Theme.mono(.caption))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    if live > 0 {
+                        HStack(spacing: 5) {
+                            Circle().fill(Theme.success).frame(width: 6, height: 6)
+                            Text(live == 1 ? "Connected" : "\(live) sessions")
                         }
-                    }
-                    Text(host.subtitle).font(.subheadline).foregroundStyle(.secondary)
-                    if let last = host.lastConnected {
-                        Label(last.formatted(.relative(presentation: .named)), systemImage: "clock")
-                            .font(.caption2).foregroundStyle(.tertiary)
+                        .font(.caption2.weight(.medium))
+                        .foregroundStyle(Theme.success)
+                        .padding(.top, 1)
+                    } else if let last = host.lastConnected {
+                        Text(last.formatted(.relative(presentation: .named)))
+                            .font(.caption2)
+                            .foregroundStyle(Theme.textTertiary)
+                            .padding(.top, 1)
                     }
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 Menu {
-                    Button { sessions.open(host); nav.tab = .terminal } label: { Label("Connect", systemImage: "bolt.horizontal") }
+                    Button { connect(host) } label: { Label("Connect", systemImage: "bolt.horizontal") }
                     Button { editing = host } label: { Label("Edit", systemImage: "pencil") }
-                    Button(role: .destructive) { store.delete(host) } label: { Label("Delete", systemImage: "trash") }
+                    Divider()
+                    Button(role: .destructive) { deleting = host } label: { Label("Delete", systemImage: "trash") }
                 } label: {
                     Image(systemName: "ellipsis")
-                        .font(.body.weight(.semibold))
-                        .foregroundStyle(.secondary)
-                        .frame(width: 40, height: 40)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Theme.textTertiary)
+                        .frame(width: 40, height: 44)
                         .contentShape(Rectangle())
                 }
+                .accessibilityLabel("More")
             }
-            .padding(14)
+            .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 13)
             .card()
+            .contentShape(RoundedRectangle(cornerRadius: Theme.corner, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PressScaleStyle(scale: 0.98))
         .contextMenu {
+            Button { connect(host) } label: { Label("Connect", systemImage: "bolt.horizontal") }
             Button { editing = host } label: { Label("Edit", systemImage: "pencil") }
-            Button(role: .destructive) { store.delete(host) } label: { Label("Delete", systemImage: "trash") }
+            Button(role: .destructive) { deleting = host } label: { Label("Delete", systemImage: "trash") }
         }
     }
 }

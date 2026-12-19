@@ -21,7 +21,7 @@ struct SFTPBrowserView: View {
     var body: some View {
         VStack(spacing: 0) {
             breadcrumb
-            Divider()
+            Rectangle().fill(Theme.hairline).frame(height: 1)
             Group {
                 if loading && entries.isEmpty {
                     ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -78,16 +78,16 @@ struct SFTPBrowserView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
                     ForEach(Array(crumbs.enumerated()), id: \.offset) { i, crumb in
-                        if i > 0 { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.tertiary) }
+                        if i > 0 { Image(systemName: "chevron.right").font(.system(size: 9, weight: .semibold)).foregroundStyle(Theme.textTertiary) }
                         Button { Task { await load(crumb.path) } } label: {
                             HStack(spacing: 4) {
                                 if i == 0 { Image(systemName: "externaldrive").font(.caption) }
                                 Text(i == 0 ? "root" : crumb.name)
                                     .font(.subheadline.weight(i == crumbs.count - 1 ? .semibold : .regular))
                             }
-                            .foregroundStyle(i == crumbs.count - 1 ? Color.primary : Color.secondary)
+                            .foregroundStyle(i == crumbs.count - 1 ? Color.primary : Theme.textSecondary)
                             .padding(.horizontal, 10).padding(.vertical, 6)
-                            .background(i == crumbs.count - 1 ? AnyShapeStyle(Theme.accent.opacity(0.18)) : AnyShapeStyle(.clear),
+                            .background(i == crumbs.count - 1 ? AnyShapeStyle(Theme.surfaceRaised) : AnyShapeStyle(.clear),
                                         in: Capsule())
                         }
                         .buttonStyle(.plain)
@@ -106,15 +106,21 @@ struct SFTPBrowserView: View {
         List {
             if canGoUp {
                 Button { Task { await load(parent(of: path)) } } label: {
-                    Label { Text("..").fontWeight(.medium) } icon: {
-                        Image(systemName: "arrow.turn.left.up").foregroundStyle(Theme.accent)
+                    HStack(spacing: 12) {
+                        IconTile(systemImage: "arrow.turn.left.up", tint: Theme.textSecondary, size: 32)
+                        Text("Parent folder").foregroundStyle(Theme.textSecondary)
+                        Spacer()
                     }
+                    .contentShape(Rectangle())
                 }
-                .listRowBackground(Theme.surface)
+                .buttonStyle(.plain)
+                .listRowBackground(Color.clear)
+                .listRowSeparatorTint(Theme.hairline)
             }
             ForEach(entries) { entry in
                 entryRow(entry)
-                    .listRowBackground(Theme.surface)
+                    .listRowBackground(Color.clear)
+                    .listRowSeparatorTint(Theme.hairline)
             }
         }
         .listStyle(.plain)
@@ -131,22 +137,20 @@ struct SFTPBrowserView: View {
         Button {
             if entry.isDirectory { Task { await load(entry.path) } } else { download(entry) }
         } label: {
-            HStack(spacing: 13) {
-                Image(systemName: entry.icon)
-                    .font(.system(size: 17))
-                    .foregroundStyle(entry.isDirectory ? Theme.accent : .secondary)
-                    .frame(width: 26)
+            HStack(spacing: 12) {
+                IconTile(systemImage: entry.icon, tint: entry.isDirectory ? Theme.accent : Theme.textSecondary, size: 32)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(entry.name).foregroundStyle(.primary).lineLimit(1)
-                    Text(subtitle(entry)).font(.caption2).foregroundStyle(.secondary)
+                    Text(entry.name).foregroundStyle(.primary).lineLimit(1).truncationMode(.middle)
+                    Text(subtitle(entry)).font(.caption2).foregroundStyle(Theme.textSecondary)
                 }
-                Spacer()
+                Spacer(minLength: 8)
                 if entry.isDirectory {
-                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+                    Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.textTertiary)
                 } else {
-                    Image(systemName: "arrow.down.circle").foregroundStyle(Theme.accent)
+                    Image(systemName: "arrow.down.to.line").font(.subheadline.weight(.medium)).foregroundStyle(Theme.textTertiary)
                 }
             }
+            .padding(.vertical, 2)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -190,7 +194,8 @@ struct SFTPBrowserView: View {
         ToolbarItemGroup(placement: .topBarTrailing) {
             Button { showTransfers = true } label: {
                 Image(systemName: runningTransfers > 0 ? "arrow.up.arrow.down.circle.fill" : "arrow.up.arrow.down.circle")
-                    .foregroundStyle(runningTransfers > 0 ? Color.green : Color.accentColor)
+                    .foregroundStyle(runningTransfers > 0 ? Theme.success : Theme.accent)
+                    .symbolEffect(.pulse, isActive: runningTransfers > 0)
             }
             Menu {
                 Button { showImporter = true } label: { Label("Upload file", systemImage: "arrow.up.doc") }

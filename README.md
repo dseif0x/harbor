@@ -23,8 +23,10 @@ SwiftUI with a pure-Swift SSH stack.
 ## Features
 
 - **Hosts** — grouped, searchable, colour-coded, with recents and swipe actions.
-- **Terminal** — SwiftTerm-powered, multiple concurrent sessions, adjustable
-  font size, and a quick-key bar (`esc`, `tab`, `ctrl`, arrows, `^C`/`^D`/`^Z`).
+- **Terminal** — SwiftTerm-powered, multiple concurrent sessions, colour themes
+  (Harbor, Midnight, Tokyo Night, Dracula, Nord, Gruvbox, Solarized), cursor
+  shape and font size settings, and a quick-key bar (`esc`, `tab`, `ctrl`,
+  hold-to-repeat arrows, `^C`/`^D`/`^Z`).
 - **SFTP browser** — navigate, upload (Files app picker), create folders, delete,
   and **download with a real progress bar, transfer rate and ETA**.
 - **SSH keys** — import OpenSSH private keys (optionally passphrase-protected),
