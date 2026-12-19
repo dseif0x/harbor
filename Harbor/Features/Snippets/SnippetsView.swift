@@ -10,11 +10,13 @@ struct SnippetsView: View {
             Group {
                 if store.snippets.isEmpty {
                     EmptyState(icon: "chevron.left.forwardslash.chevron.right", title: "No snippets",
-                               message: "Save commands you run often and fire them into any session with a tap.")
+                               message: "Save commands you run often and fire them into any session with a tap.",
+                               actionTitle: "New snippet", actionIcon: "plus") { showingNew = true }
                 } else {
                     List {
                         ForEach(store.snippets) { snippet in
-                            Button { editing = snippet } label: { row(snippet) }
+                            Button { editing = snippet } label: { SnippetRow(snippet: snippet) }
+                                .harborRow()
                                 .swipeActions {
                                     Button(role: .destructive) { store.delete(snippet) } label: { Label("Delete", systemImage: "trash") }
                                 }
@@ -22,7 +24,7 @@ struct SnippetsView: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
+            .harborList()
             .harborBackground()
             .navigationTitle("Snippets")
             .navigationBarTitleDisplayMode(.inline)
@@ -36,12 +38,30 @@ struct SnippetsView: View {
         }
     }
 
-    private func row(_ snippet: Snippet) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(snippet.name).fontWeight(.medium)
-            Text(snippet.preview).font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary).lineLimit(1)
+}
+
+/// A snippet's name over a one-line, prompt-prefixed preview of its command.
+struct SnippetRow: View {
+    let snippet: Snippet
+    var body: some View {
+        HStack(spacing: 12) {
+            IconTile(systemImage: "chevron.right", tint: Theme.accent)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(snippet.name).fontWeight(.medium).foregroundStyle(.primary)
+                HStack(spacing: 6) {
+                    Text(snippet.preview).lineLimit(1)
+                    if snippet.isMultiline {
+                        Text("+\(snippet.command.split(separator: "\n").count - 1)")
+                            .foregroundStyle(Theme.textTertiary)
+                    }
+                }
+                .font(Theme.mono(.caption))
+                .foregroundStyle(Theme.textSecondary)
+            }
+            Spacer(minLength: 0)
         }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
     }
 }
 
@@ -53,15 +73,20 @@ struct SnippetEditView: View {
     var body: some View {
         NavigationStack {
             Form {
+              Group {
                 Section("Name") { TextField("e.g. Tail logs", text: $snippet.name) }
                 Section("Command") {
                     TextEditor(text: $snippet.command)
-                        .font(.system(.body, design: .monospaced))
+                        .font(.system(.callout, design: .monospaced))
                         .frame(minHeight: 120)
+                        .scrollContentBackground(.hidden)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 }
+              }
+              .harborRow()
             }
+            .harborList()
             .navigationTitle(snippet.name.isEmpty ? "New Snippet" : snippet.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -85,13 +110,10 @@ struct SnippetPickerView: View {
     var body: some View {
         NavigationStack {
             List(store.snippets) { snippet in
-                Button { onPick(snippet) } label: {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(snippet.name).fontWeight(.medium).foregroundStyle(.primary)
-                        Text(snippet.preview).font(.system(.caption, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
+                Button { onPick(snippet) } label: { SnippetRow(snippet: snippet) }
+                    .harborRow()
             }
+            .harborList()
             .overlay { if store.snippets.isEmpty {
                 EmptyState(icon: "chevron.left.forwardslash.chevron.right", title: "No snippets", message: "Create snippets in the Snippets tab.")
             } }

@@ -28,6 +28,9 @@ struct TerminalScreen: UIViewRepresentable {
     let session: SSHSession
     let controller: TerminalController
     var fontSize: CGFloat = 13
+    var theme: TerminalTheme = .harbor
+    var cursor: TerminalCursorShape = .block
+    var cursorBlink = true
 
     func makeCoordinator() -> Coordinator { Coordinator(session: session, controller: controller) }
 
@@ -35,16 +38,20 @@ struct TerminalScreen: UIViewRepresentable {
         let view = TerminalView()
         view.terminalDelegate = context.coordinator
         // Suppress SwiftTerm's built-in keyboard accessory; Harbor shows its own
-        // glass key bar, so we don't want two stacked rows.
+        // key bar, so we don't want two stacked rows.
         view.inputAccessoryView = nil
-        applyFonts(view)
-        applyColors(view)
+        view.keyboardAppearance = .dark
+        view.indicatorStyle = .white
+        apply(to: view, coordinator: context.coordinator)
         // SwiftTerm's setupOptions() (run during init/layout) copies the native
         // background into layer.backgroundColor and then resets the native color
         // to clear — stomping a value we set synchronously here. Re-apply after
         // the current runloop, once the terminal is fully initialized, so the
         // setter takes the layer-updating path.
-        DispatchQueue.main.async { [self] in applyColors(view) }
+        DispatchQueue.main.async { [self] in
+            applyColors(view)
+            applyCursor(view)
+        }
         controller.view = view
 
         // Server → terminal.
@@ -57,34 +64,70 @@ struct TerminalScreen: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: TerminalView, context: Context) {
-        applyFonts(uiView)
-        applyColors(uiView)
+        apply(to: uiView, coordinator: context.coordinator)
     }
 
-    private func applyFonts(_ view: TerminalView) {
-        let regular = TerminalFont.mono(fontSize)
-        let bold = TerminalFont.mono(fontSize, weight: .bold)
-        view.setFonts(normal: regular, bold: bold, italic: regular, boldItalic: bold)
+    /// Pushes font, colours and cursor into the terminal, touching only what
+    /// changed so an unrelated SwiftUI update doesn't re-layout the grid.
+    private func apply(to view: TerminalView, coordinator: Coordinator) {
+        if coordinator.appliedFontSize != fontSize {
+            coordinator.appliedFontSize = fontSize
+            let regular = TerminalFont.mono(fontSize)
+            let bold = TerminalFont.mono(fontSize, weight: .bold)
+            view.setFonts(normal: regular, bold: bold, italic: regular, boldItalic: bold)
+        }
+        if coordinator.appliedTheme != theme {
+            coordinator.appliedTheme = theme
+            applyColors(view)
+        }
+        let style = cursorStyle
+        if coordinator.appliedCursor != style {
+            coordinator.appliedCursor = style
+            applyCursor(view)
+        }
     }
 
-    /// Paints the terminal with the app's slate background instead of black.
-    /// We set both the view-level native colors (used to clear the surface) and
-    /// the terminal's default cell colors, applied again in updateUIView so a
-    /// late init pass can't reset them to black.
+    private var cursorStyle: CursorStyle {
+        switch cursor {
+        case .block: return cursorBlink ? .blinkBlock : .steadyBlock
+        case .bar: return cursorBlink ? .blinkBar : .steadyBar
+        case .underline: return cursorBlink ? .blinkUnderline : .steadyUnderline
+        }
+    }
+
+    private func applyCursor(_ view: TerminalView) {
+        view.setCursorStyle(cursorStyle)
+    }
+
+    /// Paints the terminal in the selected theme: the ANSI palette, default
+    /// colours, cursor and selection. We set both the view-level native colours
+    /// (used to clear the surface) and the layer colour, which covers SwiftTerm's
+    /// transparent-Metal path too.
     private func applyColors(_ view: TerminalView) {
-        view.backgroundColor = Theme.bgUI
-        // The solid native background makes SwiftTerm paint both the layer and
-        // (when it uses Metal) the clear colour with our slate; the explicit
-        // layer colour covers the transparent-Metal path too.
-        view.nativeForegroundColor = UIColor(white: 0.92, alpha: 1)
-        view.nativeBackgroundColor = Theme.bgUI
-        view.layer.backgroundColor = Theme.bgUI.cgColor
+        let bg = UIColor(hex: theme.background)
+        let fg = UIColor(hex: theme.foreground)
+        view.installColors(theme.ansi.map {
+            SwiftTerm.Color(red8: UInt16(($0 >> 16) & 0xff), green8: UInt16(($0 >> 8) & 0xff), blue8: UInt16($0 & 0xff))
+        })
+        view.backgroundColor = bg
+        view.nativeForegroundColor = fg
+        view.nativeBackgroundColor = bg
+        view.layer.backgroundColor = bg.cgColor
+        view.caretColor = UIColor(hex: theme.cursor)
+        view.caretTextColor = bg
+        view.selectedTextBackgroundColor = UIColor(hex: theme.selection)
+        view.selectedTextForegroundColor = fg
+        view.selectionHandleColor = UIColor(hex: theme.cursor)
     }
 
     final class Coordinator: NSObject, TerminalViewDelegate {
         let session: SSHSession
         let controller: TerminalController
         weak var terminalView: TerminalView?
+        // What has been pushed into the view, so updates only apply changes.
+        var appliedFontSize: CGFloat?
+        var appliedTheme: TerminalTheme?
+        var appliedCursor: CursorStyle?
         init(session: SSHSession, controller: TerminalController) {
             self.session = session
             self.controller = controller
@@ -117,13 +160,17 @@ struct TerminalScreen: UIViewRepresentable {
             MainActor.assumeIsolated { session.resizeTerminal(cols: newCols, rows: newRows) }
         }
 
-        func setTerminalTitle(source: TerminalView, title: String) {}
+        func setTerminalTitle(source: TerminalView, title: String) {
+            MainActor.assumeIsolated { session.terminalTitle = title.isEmpty ? nil : title }
+        }
         func hostCurrentDirectoryUpdate(source: TerminalView, directory: String?) {}
         func scrolled(source: TerminalView, position: Double) {}
         func requestOpenLink(source: TerminalView, link: String, params: [String : String]) {
             if let url = URL(string: link) { MainActor.assumeIsolated { UIApplication.shared.open(url) } }
         }
-        func bell(source: TerminalView) {}
+        func bell(source: TerminalView) {
+            MainActor.assumeIsolated { UIImpactFeedbackGenerator(style: .rigid).impactOccurred(intensity: 0.7) }
+        }
         func clipboardCopy(source: TerminalView, content: Data) {
             if let s = String(data: content, encoding: .utf8) { UIPasteboard.general.string = s }
         }

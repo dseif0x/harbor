@@ -15,28 +15,29 @@ struct ConnectionLogView: View {
         NavigationStack {
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 8) {
+                    LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(session.log) { e in
-                            HStack(alignment: .top, spacing: 8) {
-                                Circle().fill(color(e.kind)).frame(width: 7, height: 7).padding(.top, 5)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(e.text)
-                                        .font(.system(.footnote, design: .monospaced))
-                                        .textSelection(.enabled)
-                                        .foregroundStyle(e.kind == .error ? Color.red : .primary)
-                                    Text(e.time.formatted(date: .omitted, time: .standard))
-                                        .font(.caption2).foregroundStyle(.secondary)
-                                }
-                                Spacer()
+                            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                                Text(e.time.formatted(date: .omitted, time: .standard))
+                                    .font(Theme.mono(.caption2))
+                                    .foregroundStyle(Theme.textTertiary)
+                                Circle().fill(color(e.kind)).frame(width: 6, height: 6)
+                                    .alignmentGuide(.firstTextBaseline) { $0[.bottom] + 2 }
+                                Text(e.text)
+                                    .font(Theme.mono(.footnote))
+                                    .textSelection(.enabled)
+                                    .foregroundStyle(e.kind == .error ? Theme.danger : Color.primary.opacity(0.9))
+                                    .frame(maxWidth: .infinity, alignment: .leading)
                             }
                             .id(e.id)
                         }
                         if session.log.isEmpty {
-                            Text("No log entries yet.").foregroundStyle(.secondary)
+                            Text("No log entries yet.").foregroundStyle(Theme.textSecondary)
                         }
                     }
-                    .padding()
+                    .padding(16)
                 }
+                .background(Theme.bg.ignoresSafeArea())
                 .onChange(of: session.log.count) {
                     if let last = session.log.last { withAnimation { proxy.scrollTo(last.id, anchor: .bottom) } }
                 }
@@ -54,9 +55,9 @@ struct ConnectionLogView: View {
 
     private func color(_ k: SSHSession.LogEntry.Kind) -> Color {
         switch k {
-        case .info: return .secondary
-        case .success: return .green
-        case .error: return .red
+        case .info: return Theme.textTertiary
+        case .success: return Theme.success
+        case .error: return Theme.danger
         }
     }
 }

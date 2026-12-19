@@ -22,6 +22,28 @@ enum ConnectionStatus: Equatable {
         }
     }
 
+    /// A one- or two-word label for tight spots (toolbar, chips); the full
+    /// reason stays in `label`.
+    var shortLabel: String {
+        switch self {
+        case .idle: return "Idle"
+        case .connecting: return "Connecting"
+        case .authenticating: return "Authenticating"
+        case .connected: return "Connected"
+        case .reconnecting: return "Reconnecting"
+        case .disconnected: return "Disconnected"
+        case .failed: return "Failed"
+        }
+    }
+
+    /// `true` while a connection attempt is in flight.
+    var isTransitional: Bool {
+        switch self {
+        case .connecting, .authenticating, .reconnecting: return true
+        default: return false
+        }
+    }
+
     var isActive: Bool {
         switch self {
         case .connecting, .authenticating, .connected, .reconnecting: return true
@@ -31,10 +53,10 @@ enum ConnectionStatus: Equatable {
 
     var tint: Color {
         switch self {
-        case .connected: return .green
-        case .connecting, .authenticating, .reconnecting: return .yellow
-        case .failed, .disconnected: return .red
-        case .idle: return .secondary
+        case .connected: return Theme.success
+        case .connecting, .authenticating, .reconnecting: return Theme.warning
+        case .failed, .disconnected: return Theme.danger
+        case .idle: return Theme.textTertiary
         }
     }
 }

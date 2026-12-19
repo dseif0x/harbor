@@ -10,11 +10,13 @@ struct KeysView: View {
             Group {
                 if store.keys.isEmpty {
                     EmptyState(icon: "key.fill", title: "No keys",
-                               message: "Import an SSH private key to authenticate without a password.")
+                               message: "Import an SSH private key to authenticate without a password.",
+                               actionTitle: "Import key", actionIcon: "plus") { showingNew = true }
                 } else {
                     List {
                         ForEach(store.keys) { key in
                             Button { editing = key } label: { row(key) }
+                                .harborRow()
                                 .swipeActions {
                                     Button(role: .destructive) { store.delete(key) } label: { Label("Delete", systemImage: "trash") }
                                 }
@@ -22,7 +24,7 @@ struct KeysView: View {
                     }
                 }
             }
-            .scrollContentBackground(.hidden)
+            .harborList()
             .harborBackground()
             .navigationTitle("Keys")
             .navigationBarTitleDisplayMode(.inline)
@@ -38,17 +40,22 @@ struct KeysView: View {
 
     private func row(_ key: SSHKey) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "key.fill")
-                .foregroundStyle(Theme.accentGradient)
-                .frame(width: 30)
+            IconTile(systemImage: "key.fill")
             VStack(alignment: .leading, spacing: 2) {
                 Text(key.name.isEmpty ? "Unnamed key" : key.name).fontWeight(.medium).foregroundStyle(.primary)
-                Text("\(key.type.rawValue)\(key.hasPassphrase ? " · passphrase" : "")")
-                    .font(.caption).foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Text(key.type.rawValue)
+                    if key.hasPassphrase {
+                        Label("Passphrase", systemImage: "lock.fill").labelStyle(.titleAndIcon)
+                    }
+                }
+                .font(.caption).foregroundStyle(Theme.textSecondary)
             }
             Spacer()
-            Image(systemName: "chevron.right").font(.caption).foregroundStyle(.tertiary)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(Theme.textTertiary)
         }
+        .padding(.vertical, 3)
+        .contentShape(Rectangle())
     }
 }
 
@@ -63,6 +70,7 @@ struct KeyEditView: View {
     var body: some View {
         NavigationStack {
             Form {
+              Group {
                 Section("Name") {
                     TextField("e.g. Personal laptop", text: $key.name)
                 }
@@ -76,13 +84,14 @@ struct KeyEditView: View {
                     if key.type == .rsa {
                         Label("RSA keys are signed with SHA-1 and are rejected by OpenSSH 8.8+ (most modern servers). Prefer Ed25519.",
                               systemImage: "exclamationmark.triangle")
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.caption).foregroundStyle(Theme.warning)
                     }
                 }
                 Section {
                     TextEditor(text: $privateKeyText)
                         .font(.system(.footnote, design: .monospaced))
                         .frame(minHeight: 140)
+                        .scrollContentBackground(.hidden)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
                 } header: {
@@ -98,7 +107,10 @@ struct KeyEditView: View {
                         Text(key.publicKey).font(.system(.caption2, design: .monospaced)).textSelection(.enabled)
                     }
                 }
+              }
+              .harborRow()
             }
+            .harborList()
             .navigationTitle(key.name.isEmpty ? "New Key" : key.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

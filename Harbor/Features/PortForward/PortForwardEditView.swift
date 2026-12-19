@@ -9,19 +9,26 @@ struct PortForwardEditView: View {
 
     var body: some View {
         List {
-            if forwards.isEmpty {
-                Text("No forwards yet.").foregroundStyle(.secondary)
-            }
             ForEach(forwards) { f in
-                HStack {
-                    Image(systemName: f.kind.symbol).foregroundStyle(Theme.accent)
-                    VStack(alignment: .leading) {
+                HStack(spacing: 12) {
+                    IconTile(systemImage: f.kind.symbol)
+                    VStack(alignment: .leading, spacing: 2) {
                         Text(f.kind.rawValue).fontWeight(.medium)
-                        Text(f.summary).font(.caption).foregroundStyle(.secondary)
+                        Text(f.summary).font(Theme.mono(.caption)).foregroundStyle(Theme.textSecondary)
                     }
                 }
+                .padding(.vertical, 3)
+                .harborRow()
             }
             .onDelete { forwards.remove(atOffsets: $0) }
+        }
+        .harborList()
+        .overlay {
+            if forwards.isEmpty {
+                EmptyState(icon: "arrow.left.arrow.right", title: "No forwards",
+                           message: "Tunnel a local, remote or SOCKS port through this host.",
+                           actionTitle: "Add forward", actionIcon: "plus") { draft = PortForward(); showDraft = true }
+            }
         }
         .navigationTitle("Port Forwarding")
         .navigationBarTitleDisplayMode(.inline)
@@ -38,6 +45,7 @@ struct PortForwardEditView: View {
     private var draftEditor: some View {
         NavigationStack {
             Form {
+              Group {
                 Picker("Type", selection: $draft.kind) {
                     ForEach(PortForward.Kind.allCases) { Text($0.rawValue).tag($0) }
                 }.pickerStyle(.segmented)
@@ -53,10 +61,14 @@ struct PortForwardEditView: View {
                     }
                 }
                 Toggle("Start with session", isOn: $draft.autoStart)
+              }
+              .harborRow()
             }
+            .harborList()
             .navigationTitle("New Forward")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { showDraft = false } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Add") { forwards.append(draft); showDraft = false }.fontWeight(.semibold)
                 }
