@@ -80,6 +80,7 @@ struct TerminalScreen: UIViewRepresentable {
             coordinator.appliedTheme = theme
             applyColors(view)
         }
+        keepTransparent(view)
         let style = cursorStyle
         if coordinator.appliedCursor != style {
             coordinator.appliedCursor = style
@@ -95,24 +96,36 @@ struct TerminalScreen: UIViewRepresentable {
         }
     }
 
+    /// SwiftTerm never fills default-background cells: `draw` clears them to
+    /// transparent and relies on `layer.backgroundColor` showing through. That
+    /// only works while the view is non-opaque — an opaque view gets a graphics
+    /// context without alpha, where the clear comes out black. So we must not
+    /// set `UIView.backgroundColor` (which can flip the view opaque), and we
+    /// re-assert non-opaque here.
+    private func keepTransparent(_ view: TerminalView) {
+        guard view.isOpaque || view.layer.isOpaque else { return }
+        view.isOpaque = false
+        view.layer.isOpaque = false
+        view.setNeedsDisplay()
+    }
+
     private func applyCursor(_ view: TerminalView) {
         view.setCursorStyle(cursorStyle)
     }
 
     /// Paints the terminal in the selected theme: the ANSI palette, default
-    /// colours, cursor and selection. We set both the view-level native colours
-    /// (used to clear the surface) and the layer colour, which covers SwiftTerm's
-    /// transparent-Metal path too.
+    /// colours, cursor and selection. The background is carried by the layer
+    /// colour (see `keepTransparent`).
     private func applyColors(_ view: TerminalView) {
         let bg = UIColor(hex: theme.background)
         let fg = UIColor(hex: theme.foreground)
         view.installColors(theme.ansi.map {
             SwiftTerm.Color(red8: UInt16(($0 >> 16) & 0xff), green8: UInt16(($0 >> 8) & 0xff), blue8: UInt16($0 & 0xff))
         })
-        view.backgroundColor = bg
         view.nativeForegroundColor = fg
         view.nativeBackgroundColor = bg
         view.layer.backgroundColor = bg.cgColor
+        keepTransparent(view)
         view.caretColor = UIColor(hex: theme.cursor)
         view.caretTextColor = bg
         view.selectedTextBackgroundColor = UIColor(hex: theme.selection)
